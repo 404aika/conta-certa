@@ -6,6 +6,7 @@ import { BudgetHeader } from './components/BudgetHeader';
 import { CartItemRow } from './components/CartItemRow';
 import { BottomActionBar } from './components/BottomActionBar';
 import { AddItemDrawer } from './components/AddItemDrawer';
+import { CameraScannerModal } from './components/CameraScannerModal';
 
 const INITIAL_SAMPLE_ITEMS: CartItem[] = [
   {
@@ -41,10 +42,25 @@ function App() {
   const [items, setItems] = useState<CartItem[]>(INITIAL_SAMPLE_ITEMS);
   const [budgetCents, setBudgetCents] = useState<number | null>(10000);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [prefilledPriceCents, setPrefilledPriceCents] = useState<number | null>(null);
+  const [prefilledName, setPrefilledName] = useState('');
   const [lastDeleted, setLastDeleted] = useState<{ item: CartItem; index: number } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
 
   const totalCents = calculateCartTotal(items);
+
+  const handleOpenManualDrawer = () => {
+    setPrefilledPriceCents(null);
+    setPrefilledName('');
+    setIsDrawerOpen(true);
+  };
+
+  const handleLabelDetected = (result: { priceCents: number | null; detectedName: string }) => {
+    setPrefilledPriceCents(result.priceCents ?? 0);
+    setPrefilledName(result.detectedName);
+    setIsDrawerOpen(true);
+  };
 
   const handleAddItem = (newItem: CartItem) => {
     setItems((prevItems) => [newItem, ...prevItems]);
@@ -147,13 +163,21 @@ function App() {
       <BottomActionBar
         totalCents={totalCents}
         itemCount={items.length}
-        onOpenCamera={() => alert('Próximo passo: abrir câmera OCR')}
-        onOpenManualInput={() => setIsDrawerOpen(true)}
+        onOpenCamera={() => setIsCameraOpen(true)}
+        onOpenManualInput={handleOpenManualDrawer}
+      />
+
+      <CameraScannerModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onDetected={handleLabelDetected}
       />
 
       <AddItemDrawer
         isOpen={isDrawerOpen}
         nextItemNumber={items.length + 1}
+        initialPriceCents={prefilledPriceCents}
+        initialName={prefilledName}
         onClose={() => setIsDrawerOpen(false)}
         onAddItem={handleAddItem}
       />
