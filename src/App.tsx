@@ -1,21 +1,162 @@
-function App() {
-  return (
-    <main style={{ maxWidth: '480px', margin: '0 auto', padding: '24px 16px' }}>
-      <header style={{ borderBottom: '1px dashed var(--border-dashed)', paddingBottom: '16px' }}>
-        <h1 style={{ fontSize: '20px', fontWeight: 700 }}>Conta Certa</h1>
-        <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-          Base visual e tipografia configuradas.
-        </p>
-      </header>
+import { useState, useRef } from 'react';
+import { Receipt, RotateCcw } from 'lucide-react';
+import type { CartItem } from './types/shopping';
+import { calculateCartTotal, calculateItemSubtotal } from './utils/currency';
+import { BudgetHeader } from './components/BudgetHeader';
+import { CartItemRow } from './components/CartItemRow';
+import { BottomActionBar } from './components/BottomActionBar';
+import { AddItemDrawer } from './components/AddItemDrawer';
 
-      <section style={{ marginTop: '24px' }}>
-        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', textTransform: 'uppercase' }}>
-          Teste de alinhamento numérico
-        </span>
-        <p className="mono" style={{ fontSize: '28px', fontWeight: 700, marginTop: '4px' }}>
-          R$ 0,00
-        </p>
+const INITIAL_SAMPLE_ITEMS: CartItem[] = [
+  {
+    id: '1',
+    name: 'Café Torrado 500g',
+    mode: 'unit',
+    unitPriceCents: 1890,
+    quantity: 2,
+    subtotalCents: 3780,
+  },
+  {
+    id: '2',
+    name: 'Queijo Mussarela Fatiado',
+    mode: 'weight',
+    unitPriceCents: 4990,
+    quantity: 1,
+    weightKg: 0.35,
+    subtotalCents: 1747,
+  },
+  {
+    id: '3',
+    name: 'Iogurte Natural 170g',
+    mode: 'promo',
+    unitPriceCents: 450,
+    quantity: 3,
+    promoBuy: 3,
+    promoPay: 2,
+    subtotalCents: 900,
+  },
+];
+
+function App() {
+  const [items, setItems] = useState<CartItem[]>(INITIAL_SAMPLE_ITEMS);
+  const [budgetCents, setBudgetCents] = useState<number | null>(10000);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [lastDeleted, setLastDeleted] = useState<{ item: CartItem; index: number } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+
+  const totalCents = calculateCartTotal(items);
+
+  const handleAddItem = (newItem: CartItem) => {
+    setItems((prevItems) => [newItem, ...prevItems]);
+  };
+
+  const handleUpdateQuantity = (id: string, delta: number) => {
+    setItems((prevItems) =>
+      prevItems.map((item) => {
+        if (item.id !== id || item.mode === 'weight') return item;
+
+        const nextQuantity = Math.max(1, item.quantity + delta);
+        const nextSubtotal = calculateItemSubtotal({
+          mode: item.mode,
+          unitPriceCents: item.unitPriceCents,
+          quantity: nextQuantity,
+          promoBuy: item.promoBuy,
+          promoPay: item.promoPay,
+        });
+
+        return {
+          ...item,
+          quantity: nextQuantity,
+          subtotalCents: nextSubtotal,
+        };
+      })
+    );
+  };
+
+  const handleRemoveItem = (id: string) => {
+    const index = items.findIndex((item) => item.id === id);
+    if (index === -1) return;
+
+    const removedItem = items[index];
+    setItems((prev) => prev.filter((item) => item.id !== id));
+    setLastDeleted({ item: removedItem, index });
+
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+
+    undoTimerRef.current = window.setTimeout(() => {
+      setLastDeleted(null);
+    }, 4000);
+  };
+
+  const handleUndoDelete = () => {
+    if (!lastDeleted) return;
+
+    setItems((prev) => {
+      const updated = [...prev];
+      updated.splice(lastDeleted.index, 0, lastDeleted.item);
+      return updated;
+    });
+
+    setLastDeleted(null);
+    if (undoTimerRef.current) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+  };
+
+  return (
+    <main className="app-shell">
+      <BudgetHeader
+        totalCents={totalCents}
+        budgetCents={budgetCents}
+        onUpdateBudget={setBudgetCents}
+      />
+
+      <section className="cart-list-area" aria-label="Itens do carrinho">
+        {items.length === 0 ? (
+          <div className="empty-receipt">
+            <Receipt size={32} strokeWidth={1.5} color="var(--text-muted)" />
+            <p>Seu carrinho está vazio</p>
+            <span>
+              Aponte a câmera para a etiqueta da prateleira ou digite o valor do produto abaixo.
+            </span>
+          </div>
+        ) : (
+          items.map((item) => (
+            <CartItemRow
+              key={item.id}
+              item={item}
+              onUpdateQuantity={handleUpdateQuantity}
+              onRemove={handleRemoveItem}
+            />
+          ))
+        )}
       </section>
+
+      {lastDeleted && (
+        <div className="undo-toast" role="status">
+          <span>"{lastDeleted.item.name}" removido</span>
+          <button type="button" onClick={handleUndoDelete}>
+            <RotateCcw size={13} strokeWidth={2} />
+            <span>Desfazer</span>
+          </button>
+        </div>
+      )}
+
+      <BottomActionBar
+        totalCents={totalCents}
+        itemCount={items.length}
+        onOpenCamera={() => alert('Próximo passo: abrir câmera OCR')}
+        onOpenManualInput={() => setIsDrawerOpen(true)}
+      />
+
+      <AddItemDrawer
+        isOpen={isDrawerOpen}
+        nextItemNumber={items.length + 1}
+        onClose={() => setIsDrawerOpen(false)}
+        onAddItem={handleAddItem}
+      />
     </main>
   );
 }
