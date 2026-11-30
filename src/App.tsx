@@ -1,52 +1,40 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Receipt, RotateCcw } from 'lucide-react';
-import type { CartItem } from './types/shopping';
+import type { CartItem, ShoppingSession } from './types/shopping';
 import { calculateCartTotal, calculateItemSubtotal } from './utils/currency';
+import {
+  loadActiveCart,
+  saveActiveCart,
+  loadPurchaseHistory,
+  savePurchaseToHistory,
+  deletePurchaseFromHistory,
+} from './utils/storage';
 import { BudgetHeader } from './components/BudgetHeader';
 import { CartItemRow } from './components/CartItemRow';
 import { BottomActionBar } from './components/BottomActionBar';
 import { AddItemDrawer } from './components/AddItemDrawer';
 import { CameraScannerModal } from './components/CameraScannerModal';
-
-const INITIAL_SAMPLE_ITEMS: CartItem[] = [
-  {
-    id: '1',
-    name: 'Café Torrado 500g',
-    mode: 'unit',
-    unitPriceCents: 1890,
-    quantity: 2,
-    subtotalCents: 3780,
-  },
-  {
-    id: '2',
-    name: 'Queijo Mussarela Fatiado',
-    mode: 'weight',
-    unitPriceCents: 4990,
-    quantity: 1,
-    weightKg: 0.35,
-    subtotalCents: 1747,
-  },
-  {
-    id: '3',
-    name: 'Iogurte Natural 170g',
-    mode: 'promo',
-    unitPriceCents: 450,
-    quantity: 3,
-    promoBuy: 3,
-    promoPay: 2,
-    subtotalCents: 900,
-  },
-];
+import { CheckoutReceiptModal } from './components/CheckoutReceiptModal';
+import { HistoryModal } from './components/HistoryModal';
 
 function App() {
-  const [items, setItems] = useState<CartItem[]>(INITIAL_SAMPLE_ITEMS);
-  const [budgetCents, setBudgetCents] = useState<number | null>(10000);
+  const [items, setItems] = useState<CartItem[]>(() => loadActiveCart().items);
+  const [budgetCents, setBudgetCents] = useState<number | null>(() => loadActiveCart().budgetCents);
+  const [history, setHistory] = useState<ShoppingSession[]>(() => loadPurchaseHistory());
+
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+
   const [prefilledPriceCents, setPrefilledPriceCents] = useState<number | null>(null);
   const [prefilledName, setPrefilledName] = useState('');
   const [lastDeleted, setLastDeleted] = useState<{ item: CartItem; index: number } | null>(null);
   const undoTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    saveActiveCart({ items, budgetCents });
+  }, [items, budgetCents]);
 
   const totalCents = calculateCartTotal(items);
 
@@ -121,12 +109,29 @@ function App() {
     }
   };
 
+  const handleConfirmFinish = (session: ShoppingSession) => {
+    const updatedHistory = savePurchaseToHistory(session);
+    setHistory(updatedHistory);
+    setItems([]);
+    setLastDeleted(null);
+    setIsCheckoutOpen(false);
+  };
+
+  const handleDeleteHistorySession = (id: string) => {
+    const updatedHistory = deletePurchaseFromHistory(id);
+    setHistory(updatedHistory);
+  };
+
   return (
     <main className="app-shell">
       <BudgetHeader
         totalCents={totalCents}
         budgetCents={budgetCents}
+        hasItems={items.length > 0}
+        historyCount={history.length}
         onUpdateBudget={setBudgetCents}
+        onOpenHistory={() => setIsHistoryOpen(true)}
+        onOpenCheckout={() => setIsCheckoutOpen(true)}
       />
 
       <section className="cart-list-area" aria-label="Itens do carrinho">
@@ -180,6 +185,22 @@ function App() {
         initialName={prefilledName}
         onClose={() => setIsDrawerOpen(false)}
         onAddItem={handleAddItem}
+      />
+
+      <CheckoutReceiptModal
+        isOpen={isCheckoutOpen}
+        items={items}
+        totalCents={totalCents}
+        budgetCents={budgetCents}
+        onClose={() => setIsCheckoutOpen(false)}
+        onConfirmFinish={handleConfirmFinish}
+      />
+
+      <HistoryModal
+        isOpen={isHistoryOpen}
+        sessions={history}
+        onClose={() => setIsHistoryOpen(false)}
+        onDeleteSession={handleDeleteHistorySession}
       />
     </main>
   );

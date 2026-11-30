@@ -1,14 +1,26 @@
 import { useState } from 'react';
-import { Pencil, Check } from 'lucide-react';
+import { Pencil, Check, History, ReceiptText } from 'lucide-react';
 import { formatCurrency } from '../utils/currency';
 
 interface BudgetHeaderProps {
   totalCents: number;
   budgetCents: number | null;
+  hasItems: boolean;
+  historyCount: number;
   onUpdateBudget: (newBudgetCents: number | null) => void;
+  onOpenHistory: () => void;
+  onOpenCheckout: () => void;
 }
 
-export function BudgetHeader({ totalCents, budgetCents, onUpdateBudget }: BudgetHeaderProps) {
+export function BudgetHeader({
+  totalCents,
+  budgetCents,
+  hasItems,
+  historyCount,
+  onUpdateBudget,
+  onOpenHistory,
+  onOpenCheckout,
+}: BudgetHeaderProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [inputValue, setInputValue] = useState(
     budgetCents ? (budgetCents / 100).toFixed(2).replace('.', ',') : ''
@@ -46,38 +58,51 @@ export function BudgetHeader({ totalCents, budgetCents, onUpdateBudget }: Budget
           <h1 className="app-title">Conta Certa</h1>
         </div>
 
-        {!isEditing ? (
+        <div className="header-actions-row">
           <button
             type="button"
-            className="budget-pill"
-            onClick={() => {
-              setInputValue(budgetCents ? (budgetCents / 100).toFixed(2).replace('.', ',') : '');
-              setIsEditing(true);
-            }}
-            title="Definir ou alterar limite de gastos"
+            className="icon-pill-btn"
+            onClick={onOpenHistory}
+            title="Ver compras anteriores"
+            aria-label="Ver histórico de compras"
           >
-            <span>
-              {budgetCents !== null ? `Limite: ${formatCurrency(budgetCents)}` : 'Definir limite'}
-            </span>
-            <Pencil size={13} strokeWidth={1.75} />
+            <History size={14} strokeWidth={1.75} />
+            {historyCount > 0 && <span className="mono">{historyCount}</span>}
           </button>
-        ) : (
-          <div className="budget-edit-box">
-            <span className="mono">R$</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              placeholder="250,00"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleSave()}
-              autoFocus
-            />
-            <button type="button" onClick={handleSave} aria-label="Salvar limite">
-              <Check size={15} strokeWidth={2} />
+
+          {!isEditing ? (
+            <button
+              type="button"
+              className="budget-pill"
+              onClick={() => {
+                setInputValue(budgetCents ? (budgetCents / 100).toFixed(2).replace('.', ',') : '');
+                setIsEditing(true);
+              }}
+              title="Definir ou alterar limite de gastos"
+            >
+              <span>
+                {budgetCents !== null ? `Limite: ${formatCurrency(budgetCents)}` : 'Definir limite'}
+              </span>
+              <Pencil size={13} strokeWidth={1.75} />
             </button>
-          </div>
-        )}
+          ) : (
+            <div className="budget-edit-box">
+              <span className="mono">R$</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="250,00"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleSave()}
+                autoFocus
+              />
+              <button type="button" onClick={handleSave} aria-label="Salvar limite">
+                <Check size={15} strokeWidth={2} />
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {budgetCents !== null && remainingCents !== null && (
@@ -100,6 +125,13 @@ export function BudgetHeader({ totalCents, budgetCents, onUpdateBudget }: Budget
             </span>
           </div>
         </div>
+      )}
+
+      {hasItems && (
+        <button type="button" className="checkout-trigger-btn" onClick={onOpenCheckout}>
+          <ReceiptText size={15} strokeWidth={1.75} />
+          <span>Conferir no Caixa e Finalizar</span>
+        </button>
       )}
     </header>
   );
